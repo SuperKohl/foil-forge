@@ -2,7 +2,7 @@
 
 # Foil Forge: Profil-Plugin für SolidCraft
 
-Foil Forge ist ein Plugin für [SolidCraft](https://solidcraft.io) (ab 0.58), das Tragflügel-, Hydrofoil-, Streben- und Rotorblattprofile entwirft und als normale, editierbare SolidCraft-Geometrie einfügt. Die Idee ähnelt Add-ins wie „Airfoil Tools“ für Fusion. Der Code ist eigenständig geschrieben und nutzt nur öffentlich veröffentlichte Profilgleichungen.
+Foil Forge ist ein Plugin für [SolidCraft](https://solidcraft.io) (ab 0.58), das Tragflügel-, Hydrofoil-, Streben- und Rotorblattprofile entwirft und als normale, editierbare SolidCraft-Geometrie einfügt. Die Idee ähnelt Add-ins wie „Airfoil Tools“ für Fusion.
 
 Mehr dazu im Blog: [Foil Forge auf hometeck.de](https://hometeck.de/foil-forge/)
 
