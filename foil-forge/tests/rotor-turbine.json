@@ -1,0 +1,6 @@
+{
+  "entry": "rotor",
+  "params": {"kind": "turbine", "blades": 3, "radius": 600, "hub_radius": 60, "sections": 6, "tsr": 6,
+             "design_cl": 0.9, "medium": "air", "speed": 8},
+  "expect": {"reply": {"result": {"kind": "turbine", "bodies": ["Rotor"]}}, "model": {"body_count": 1}}
+}

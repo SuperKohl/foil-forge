@@ -1,0 +1,9 @@
+[package]
+name = "componentize"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.85"
+
+[dependencies]
+wit-component = "=0.227.1"
+wasmparser = "=0.227.1"

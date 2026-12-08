@@ -1,0 +1,5 @@
+{
+  "entry": "profile",
+  "params": {"section_source": "naca", "naca": "2412", "chord": 150, "medium": "air", "speed": 20},
+  "expect": {"reply": {"result": {"section": "NACA 2412", "chord_mm": 150}}}
+}
