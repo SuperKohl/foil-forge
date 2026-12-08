@@ -134,11 +134,13 @@ fn resolve(src: &Source, design_cl_for_code: f64, re: f64, sigma: f64) -> Sectio
     }
 }
 
-fn report(sec: &Section, fl: &Fluid, speed: f64, re: f64, sigma: f64) -> Value {
-    let mach = speed / fl.a;
+/// `flow_speed`: the fastest relative flow the section sees (for a rotor the blade tip), used for
+/// the Mach number.
+fn report(sec: &Section, fl: &Fluid, flow_speed: f64, re: f64, sigma: f64) -> Value {
+    let mach = flow_speed / fl.a;
     let mut notes = sec.choice.notes.clone();
     if fl.medium == Medium::Air && mach > 0.3 {
-        notes.push(format!("Mach {mach:.2}: ab etwa 0,3 spielt Kompressibilität eine Rolle; gerechnet wird inkompressibel."));
+        notes.push(format!("Mach {}: ab etwa 0,3 spielt Kompressibilität eine Rolle; gerechnet wird inkompressibel.", format!("{mach:.2}").replace('.', ",")));
     }
     if re < 1e5 {
         notes.push("Kleine Reynoldszahl: laminare Ablöseblasen wahrscheinlich; dünne, gewölbte Profile und Turbulatoren helfen.".into());
@@ -163,7 +165,8 @@ fn report(sec: &Section, fl: &Fluid, speed: f64, re: f64, sigma: f64) -> Value {
 
 fn round(v: f64, d: i32) -> f64 {
     let f = 10f64.powi(d);
-    (v * f).round() / f
+    // `+ 0.0` turns a rounded -0.0 into 0.0, so reports never show "-0".
+    (v * f).round() / f + 0.0
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -182,21 +185,52 @@ fn section_sketch(cad: &mut dyn Cad, plane: Value, pts: &[[f64; 2]], name: Optio
         args["name"] = json!(n);
     }
     let r = cad.run("sketch.create", &args)?;
-    let id = r.get("sketch").cloned().filter(|v| !v.is_null()).ok_or_else(|| Fail::Host("sketch.create returned no sketch id".into()))?;
+    let id = sketch_id(&r).ok_or_else(|| Fail::Host(format!("sketch.create: keine Skizzen-ID in der Antwort {}", short(&r))))?;
     let points: Vec<Value> = pts.iter().map(|q| json!([round(q[0], 5), round(q[1], 5)])).collect();
-    // The spline's id is the app's own: read it from the reply and tie the trailing-edge line
-    // to the spline's two ends, so the outline is one closed profile.
+    // Creating commands answer `created: {points, curves, constraints, dimensions}`. Tie the
+    // trailing-edge line to the spline's two ends, so the outline is one closed profile. Should
+    // the reply name no curve, draw the line through the very same coordinates instead: the app
+    // joins a new point landing exactly on an existing one (`connect`, default true).
     let r = cad.run("sketch.spline.fit_point", &json!({"points": points}))?;
-    let curve = r
-        .get("curves")
-        .and_then(Value::as_array)
-        .and_then(|c| c.first())
-        .and_then(Value::as_str)
-        .ok_or_else(|| Fail::Host("sketch.spline.fit_point returned no curve id".into()))?
-        .to_string();
-    cad.run("sketch.line", &json!({"points": [format!("{curve}.end"), format!("{curve}.start")]}))?;
+    let ends = match first_curve(&r) {
+        Some(curve) => json!([format!("{curve}.end"), format!("{curve}.start")]),
+        None => json!([points[points.len() - 1], points[0]]),
+    };
+    cad.run("sketch.line", &json!({"points": ends}))?;
     cad.run("sketch.finish", &json!({}))?;
     Ok(id)
+}
+
+/// The new sketch's id from a `sketch.create` reply: `{"sketch": 3}`, `{"sketch": {"id": 3}}`,
+/// `{"id": 3}` or inside `created`.
+fn sketch_id(r: &Value) -> Option<Value> {
+    let pick = |v: &Value| -> Option<Value> {
+        match v {
+            Value::Number(_) | Value::String(_) => Some(v.clone()),
+            Value::Object(o) => o.get("id").filter(|x| x.is_number() || x.is_string()).cloned(),
+            _ => None,
+        }
+    };
+    r.get("sketch")
+        .and_then(pick)
+        .or_else(|| r.get("created").and_then(|c| c.get("sketch")).and_then(pick))
+        .or_else(|| r.get("id").and_then(pick))
+}
+
+/// The first curve id a creating sketch command added, from `created.curves` (or `curves`).
+fn first_curve(r: &Value) -> Option<String> {
+    let list = r.get("created").and_then(|c| c.get("curves")).or_else(|| r.get("curves"))?;
+    match list.as_array()?.first()? {
+        Value::String(s) => Some(s.clone()),
+        Value::Number(n) => Some(n.to_string()),
+        Value::Object(o) => o.get("id").and_then(|v| v.as_str().map(String::from).or_else(|| v.as_i64().map(|n| n.to_string()))),
+        _ => None,
+    }
+}
+
+fn short(v: &Value) -> String {
+    let s = v.to_string();
+    if s.chars().count() > 200 { format!("{}…", s.chars().take(200).collect::<String>()) } else { s }
 }
 
 fn points_per_side(p: &P) -> Result<usize, Fail> {
@@ -251,6 +285,9 @@ pub fn entry_wing(cad: &mut dyn Cad, params: &Value) -> Result<Value, Fail> {
     let dihedral = p.num("dihedral", 0.0)?;
     if sweep.abs() >= 60.0 || dihedral.abs() >= 45.0 || washout.abs() > 15.0 {
         return Err(bad("sweep", "Pfeilung höchstens ±60°, V-Form ±45°, Schränkung ±15°"));
+    }
+    if elliptic && tip > root {
+        return Err(bad("tip_chord", "beim elliptischen Grundriss darf die Randtiefe nicht größer als die Wurzeltiefe sein"));
     }
     let n = p.int("sections", 5, 2, 12)? as usize;
     let mirror = p.flag("mirror", false)?;
@@ -420,7 +457,12 @@ pub fn entry_rotor(cad: &mut dyn Cad, params: &Value) -> Result<Value, Fail> {
         };
         cad.run("solid.loft", &args)?;
     }
-    let mut out = report(&sec, &fl, speed, re, sigma);
+    let mut out = report(&sec, &fl, w_tip, re, sigma);
+    if !turbine && st.iter().any(|s| s.beta <= 0.0) {
+        out["notes"].as_array_mut().unwrap().push(json!(
+            "Steigung außen null oder negativ: Die Fahrt ist für diese Drehzahl sehr klein. Ohne induzierte Geschwindigkeit wird der Standschub-Fall nicht sinnvoll ausgelegt; eine realistische Fahrt eingeben."
+        ));
+    }
     out["kind"] = json!(if turbine { "turbine" } else { "propeller" });
     out["bodies"] = if with_hub { json!([body]) } else { json!(bodies) };
     out["rpm"] = json!(round(rpm, 1));
@@ -567,7 +609,9 @@ mod tests {
                 return Ok(json!({"sketch": self.next_sketch}));
             }
             if command == "sketch.spline.fit_point" {
-                return Ok(json!({"curves": [format!("c{}", self.calls.len())], "constraints": [], "sketch": {}}));
+                // As documented: `created: {points, curves, constraints, dimensions}`.
+                let c = format!("c{}", self.calls.len());
+                return Ok(json!({"created": {"points": [], "curves": [c], "constraints": [], "dimensions": []}}));
             }
             Ok(json!({}))
         }
@@ -596,6 +640,51 @@ mod tests {
         // Reynolds number for 20 m/s, 0.15 m in air at 15 °C: about 2.05e5.
         let re = out["reynolds"].as_f64().unwrap();
         assert!((re - 2.05e5).abs() < 0.05e5, "{re}");
+    }
+
+    #[test]
+    fn replies_are_read_in_every_documented_shape() {
+        assert_eq!(sketch_id(&json!({"sketch": 4})), Some(json!(4)));
+        assert_eq!(sketch_id(&json!({"sketch": {"id": 5, "name": "Skizze5"}})), Some(json!(5)));
+        assert_eq!(sketch_id(&json!({"created": {"sketch": 6}})), Some(json!(6)));
+        assert_eq!(sketch_id(&json!({"id": "7"})), Some(json!("7")));
+        assert_eq!(sketch_id(&json!({"ok": true})), None);
+        assert_eq!(first_curve(&json!({"created": {"curves": ["s3"]}})).as_deref(), Some("s3"));
+        assert_eq!(first_curve(&json!({"curves": [12]})).as_deref(), Some("12"));
+        assert_eq!(first_curve(&json!({"created": {"curves": []}})), None);
+    }
+
+    /// A host whose spline reply names no curve: the trailing-edge line goes through the spline's
+    /// own end coordinates, so the app joins it to them.
+    struct NoCurveIds(Vec<(String, Value)>);
+    impl Cad for NoCurveIds {
+        fn run(&mut self, command: &str, args: &Value) -> Result<Value, Fail> {
+            self.0.push((command.to_string(), args.clone()));
+            Ok(if command == "sketch.create" { json!({"sketch": {"id": 1}}) } else { json!({}) })
+        }
+    }
+
+    #[test]
+    fn trailing_edge_closes_by_coordinates_without_curve_ids() {
+        let mut h = NoCurveIds(Vec::new());
+        entry_profile(&mut h, &json!({"section_source": "naca", "naca": "0012"})).unwrap();
+        let spline = &h.0[1].1["points"];
+        let line = &h.0[2].1["points"];
+        let n = spline.as_array().unwrap().len();
+        assert_eq!(line[0], spline[n - 1]);
+        assert_eq!(line[1], spline[0]);
+    }
+
+    #[test]
+    fn missing_sketch_id_is_a_clear_error() {
+        struct Empty;
+        impl Cad for Empty {
+            fn run(&mut self, _c: &str, _a: &Value) -> Result<Value, Fail> {
+                Ok(json!({}))
+            }
+        }
+        let e = entry_profile(&mut Empty, &json!({"section_source": "naca", "naca": "0012"})).unwrap_err();
+        assert!(matches!(e, Fail::Host(m) if m.contains("sketch.create")));
     }
 
     #[test]
@@ -655,6 +744,9 @@ mod tests {
         let p = out["geometric_pitch_mm_at_75pct"].as_f64().unwrap();
         // Advance per turn 10 m/s / 100 rev/s = 100 mm; pitch is a bit more with the angle of attack.
         assert!(p > 100.0 && p < 250.0, "{p}");
+        // Mach from the blade tip's relative speed (75.4 m/s at the tip, 10 m/s forward), not the 10 m/s fahrt.
+        let mach = out["mach"].as_f64().unwrap();
+        assert!((mach - 0.223).abs() < 0.005, "{mach}");
     }
 
     #[test]

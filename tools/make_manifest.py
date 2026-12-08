@@ -3,7 +3,7 @@
 entries, so they are generated here instead of being copied by hand."""
 import json, os, sys
 
-VERSION = "0.1.0"
+VERSION = "0.1.1"
 here = os.path.dirname(os.path.abspath(__file__))
 out = os.path.join(here, "..", "foil-forge", "plugin.json")
 

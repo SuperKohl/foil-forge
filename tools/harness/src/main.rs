@@ -96,7 +96,8 @@ impl craft::plugin::commands::Host for State {
             self.next_curve += 1;
             let id = format!("s{}", self.next_curve);
             self.curves.push(id.clone());
-            json!({"curves": [id], "constraints": [], "sketch": {"solved": true}})
+            // As the command reference documents: `created: {points, curves, constraints, dimensions}`.
+            json!({"created": {"points": [format!("{id}.start"), format!("{id}.end")], "curves": [id], "constraints": [], "dimensions": []}})
         } else {
             json!({"ok": true})
         };

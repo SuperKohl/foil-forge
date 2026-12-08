@@ -43,7 +43,7 @@ Das Ergebnis besteht aus gewöhnlichen SolidCraft-Features (Skizzen, Loft, Zylin
 
 ## Installation
 
-1. `foil-forge-0.1.0.zip` herunterladen.
+1. `foil-forge-0.1.1.zip` herunterladen.
 2. In SolidCraft **Einstellungen › Plugins › Plugin installieren…** wählen und die ZIP-Datei auswählen.
 3. Die Bestätigung zeigt Name, Version und Rechte: Das Plugin braucht **keine** Datei-, Netzwerk- oder sonstigen Sonderrechte. Es verwendet nur die Befehle `sketch.create`, `sketch.spline.fit_point`, `sketch.line`, `sketch.finish`, `solid.loft` und `solid.cylinder`.
 4. Das Plugin fordert ein Rechenbudget von 20 Mrd. Fuel und 20 s an (die automatische Profilsuche rechnet einige hundert Profile durch). Beides liegt unter den Standardobergrenzen von SolidCraft (100 Mrd. Fuel, 30 s), es muss also nichts umgestellt werden.
@@ -51,8 +51,8 @@ Das Ergebnis besteht aus gewöhnlichen SolidCraft-Features (Skizzen, Loft, Zylin
 Prüfen ohne Installation, falls die SolidCraft-CLI vorhanden ist:
 
 ```sh
-solidcraft-cli plugin check foil-forge-0.1.0.zip
-solidcraft-cli plugin test  foil-forge-0.1.0.zip    # führt die Fälle in tests/ aus
+solidcraft-cli plugin check foil-forge-0.1.1.zip
+solidcraft-cli plugin test  foil-forge-0.1.1.zip    # führt die Fälle in tests/ aus
 ```
 
 ## Aus dem Quellcode bauen
@@ -66,7 +66,7 @@ cargo build --release --target wasm32-unknown-unknown --lib
 cd ../tools/componentize && cargo build --release      # oder: wasm-tools component new
 ./target/release/componentize ../../src/target/wasm32-unknown-unknown/release/foil_forge.wasm ../../foil-forge/foil-forge.wasm
 cd ../.. && python3 tools/make_manifest.py              # schreibt foil-forge/plugin.json
-(cd foil-forge && zip -r ../foil-forge-0.1.0.zip plugin.json foil-forge.wasm tests)
+(cd foil-forge && zip -r ../foil-forge-0.1.1.zip plugin.json foil-forge.wasm tests)
 ```
 
 `tools/harness` führt die fertige Komponente in Wasmtime mit einem aufzeichnenden Ersatz-Host aus. Er prüft die Verlinkung gegen die Welt `command-plugin`, die erlaubten Befehle, die offenen Skizzen sowie den Verbrauch an Fuel und Host-Aufrufen:

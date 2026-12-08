@@ -221,8 +221,10 @@ pub fn finish(foil: Foil, design_cl: f64, sigma: f64, mut notes: Vec<String>) ->
         ));
     } else if sigma.is_finite() && worst > sigma {
         notes.push(format!(
-            "Kavitationsfrei im Auslegungspunkt, aber nicht im ganzen Bereich Ca ±{CL_RANGE}: Saugspitze bis -Cp {:.2} bei Kavitationszahl {:.2}.",
-            worst, sigma
+            "Kavitationsfrei im Auslegungspunkt, aber nicht im ganzen Bereich Ca ±{}: Saugspitze bis -Cp {:.2} bei Kavitationszahl {:.2}.",
+            format!("{CL_RANGE}").replace('.', ","),
+            worst,
+            sigma
         ));
     }
     if alpha > 8.0 {
