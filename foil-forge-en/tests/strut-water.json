@@ -1,0 +1,6 @@
+{
+  "entry": "wing",
+  "params": {"section_source": "auto", "purpose": "symmetric", "medium": "sea_water", "speed": 8, "depth": 0.5,
+             "root_chord": 120, "tip_chord": 120, "span": 700, "sections": 2, "t_min": 10, "body_name": "Strut"},
+  "expect": {"reply": {"result": {"section": "NACA 0013", "body": "Strut"}}, "model": {"body_count": 1}}
+}

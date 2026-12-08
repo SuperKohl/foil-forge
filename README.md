@@ -6,6 +6,8 @@ Foil Forge ist ein Plugin für [SolidCraft](https://solidcraft.io) (ab 0.58), da
 
 Mehr dazu im Blog: [Foil Forge auf hometeck.de](https://hometeck.de/foil-forge/)
 
+> **English:** Foil Forge designs wing, hydrofoil, strut and rotor blade sections (NACA 4/5-digit, automatic section choice with a panel method) and inserts them as editable SolidCraft geometry. For English menus, forms and reports install `foil-forge-en-<version>.zip` from the [releases](https://github.com/SuperKohl/foil-forge/releases); `foil-forge-<version>.zip` is the German version. Both have the same plugin id, so installing one replaces the other.
+
 Nach der Installation stehen im Menüband **Modell › Plugins** (und im Menü **Plugins**) vier Befehle:
 
 | Befehl | Was er macht |
@@ -43,7 +45,11 @@ Das Ergebnis besteht aus gewöhnlichen SolidCraft-Features (Skizzen, Loft, Zylin
 
 ## Installation
 
-1. `foil-forge-0.1.1.zip` herunterladen.
+1. Die passende Sprache von der [Release-Seite](https://github.com/SuperKohl/foil-forge/releases) herunterladen:
+   - `foil-forge-1.0.0.zip`: Deutsch
+   - `foil-forge-en-1.0.0.zip`: Englisch (Menüs, Formulare, Berichte und Meldungen)
+
+   SolidCraft gibt Plugins weder übersetzbare Menütexte noch die eingestellte Sprache, deshalb gibt es je Sprache ein eigenes Paket. Beide haben dieselbe Plugin-ID: Wer eines installiert, ersetzt das andere.
 2. In SolidCraft **Einstellungen › Plugins › Plugin installieren…** wählen und die ZIP-Datei auswählen.
 3. Die Bestätigung zeigt Name, Version und Rechte: Das Plugin braucht **keine** Datei-, Netzwerk- oder sonstigen Sonderrechte. Es verwendet nur die Befehle `sketch.create`, `sketch.spline.fit_point`, `sketch.line`, `sketch.finish`, `solid.loft` und `solid.cylinder`.
 4. Das Plugin fordert ein Rechenbudget von 20 Mrd. Fuel und 20 s an (die automatische Profilsuche rechnet einige hundert Profile durch). Beides liegt unter den Standardobergrenzen von SolidCraft (100 Mrd. Fuel, 30 s), es muss also nichts umgestellt werden.
@@ -51,8 +57,8 @@ Das Ergebnis besteht aus gewöhnlichen SolidCraft-Features (Skizzen, Loft, Zylin
 Prüfen ohne Installation, falls die SolidCraft-CLI vorhanden ist:
 
 ```sh
-solidcraft-cli plugin check foil-forge-0.1.1.zip
-solidcraft-cli plugin test  foil-forge-0.1.1.zip    # führt die Fälle in tests/ aus
+solidcraft-cli plugin check foil-forge-1.0.0.zip
+solidcraft-cli plugin test  foil-forge-1.0.0.zip    # führt die Fälle in tests/ aus
 ```
 
 ## Aus dem Quellcode bauen
@@ -66,8 +72,21 @@ cargo build --release --target wasm32-unknown-unknown --lib
 cd ../tools/componentize && cargo build --release      # oder: wasm-tools component new
 ./target/release/componentize ../../src/target/wasm32-unknown-unknown/release/foil_forge.wasm ../../foil-forge/foil-forge.wasm
 cd ../.. && python3 tools/make_manifest.py              # schreibt foil-forge/plugin.json
-(cd foil-forge && zip -r ../foil-forge-0.1.1.zip plugin.json foil-forge.wasm tests)
+(cd foil-forge && zip -r ../foil-forge-1.0.0.zip plugin.json foil-forge.wasm tests)
 ```
+
+Englische Variante: Die Sprache der Berichte und Meldungen wird beim Bauen mit dem Feature `en` gewählt, die der Menüs und Formulare vom Manifest-Generator:
+
+```sh
+cd src
+cargo test --release --features en
+cargo build --release --target wasm32-unknown-unknown --lib --features en --target-dir target/en
+../tools/componentize/target/release/componentize target/en/wasm32-unknown-unknown/release/foil_forge.wasm ../foil-forge-en/foil-forge.wasm
+cd .. && python3 tools/make_manifest.py en               # schreibt foil-forge-en/plugin.json
+(cd foil-forge-en && zip -r ../foil-forge-en-1.0.0.zip plugin.json foil-forge.wasm tests)
+```
+
+Neue Texte gehören in beiden Sprachen in den Code: in Rust mit `tr!("deutsch", "english")`, im Manifest mit `T("deutsch", "english")`.
 
 `tools/harness` führt die fertige Komponente in Wasmtime mit einem aufzeichnenden Ersatz-Host aus. Er prüft die Verlinkung gegen die Welt `command-plugin`, die erlaubten Befehle, die offenen Skizzen sowie den Verbrauch an Fuel und Host-Aufrufen:
 

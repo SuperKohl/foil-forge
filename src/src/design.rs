@@ -2,6 +2,7 @@
 
 use crate::foil::Foil;
 use crate::panel::Analysis;
+use crate::{dec, tr};
 use std::f64::consts::PI;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -17,7 +18,7 @@ impl Medium {
             "air" => Ok(Medium::Air),
             "fresh_water" => Ok(Medium::FreshWater),
             "sea_water" => Ok(Medium::SeaWater),
-            _ => Err(format!("unbekanntes Medium `{s}` (air, fresh_water, sea_water)")),
+            _ => Err(tr!(format!("unbekanntes Medium `{s}` (air, fresh_water, sea_water)"), format!("unknown medium `{s}` (air, fresh_water, sea_water)"))),
         }
     }
     pub fn is_water(self) -> bool {
@@ -159,11 +160,10 @@ pub fn choose(req: &Requirement) -> Choice {
     let t_re = thickness_limit_for_re(req.reynolds);
     let mut t_hi = req.t_max.min(t_re);
     if t_hi < req.t_min {
-        notes.push(format!(
-            "Bei Re {:.0} wären höchstens {:.0} % Dicke sinnvoll; verwendet wird die eingestellte Mindestdicke {:.0} %",
-            req.reynolds,
-            t_re * 100.0,
-            req.t_min * 100.0
+        let (re, tr_, tm) = (req.reynolds.round(), (t_re * 100.0).round(), (req.t_min * 100.0).round());
+        notes.push(tr!(
+            format!("Bei Re {re} wären höchstens {tr_} % Dicke sinnvoll; verwendet wird die eingestellte Mindestdicke {tm} %"),
+            format!("At Re {re} at most {tr_} % thickness makes sense; the set minimum thickness {tm} % is used")
         ));
         t_hi = req.t_min;
     }
@@ -215,20 +215,24 @@ pub fn finish(foil: Foil, design_cl: f64, sigma: f64, mut notes: Vec<String>) ->
     let worst = worst_peak(&a, design_cl);
     let cavitation_free = !sigma.is_finite() || -cp_min < sigma;
     if !cavitation_free {
-        notes.push(format!(
-            "Kavitation im Auslegungspunkt wahrscheinlich: Saugspitze -Cp {:.2} > Kavitationszahl {:.2}. Geschwindigkeit oder Auftriebsbeiwert senken oder tiefer fahren.",
-            -cp_min, sigma
+        let (peak, sig) = (dec(-cp_min, 2), dec(sigma, 2));
+        notes.push(tr!(
+            format!("Kavitation im Auslegungspunkt wahrscheinlich: Saugspitze -Cp {peak} > Kavitationszahl {sig}. Geschwindigkeit oder Auftriebsbeiwert senken oder tiefer fahren."),
+            format!("Cavitation likely at the design point: suction peak -Cp {peak} > cavitation number {sig}. Lower the speed or lift coefficient, or run deeper.")
         ));
     } else if sigma.is_finite() && worst > sigma {
-        notes.push(format!(
-            "Kavitationsfrei im Auslegungspunkt, aber nicht im ganzen Bereich Ca ±{}: Saugspitze bis -Cp {:.2} bei Kavitationszahl {:.2}.",
-            format!("{CL_RANGE}").replace('.', ","),
-            worst,
-            sigma
+        let (range, peak, sig) = (dec(CL_RANGE, 1), dec(worst, 2), dec(sigma, 2));
+        notes.push(tr!(
+            format!("Kavitationsfrei im Auslegungspunkt, aber nicht im ganzen Bereich Ca ±{range}: Saugspitze bis -Cp {peak} bei Kavitationszahl {sig}."),
+            format!("Cavitation-free at the design point, but not over the whole range Cl ±{range}: suction peak up to -Cp {peak} at cavitation number {sig}.")
         ));
     }
     if alpha > 8.0 {
-        notes.push(format!("Anstellwinkel {alpha:.1}° ist hoch: Abrissgefahr, mehr Wölbung oder kleineren Auftriebsbeiwert wählen."));
+        let a = dec(alpha, 1);
+        notes.push(tr!(
+            format!("Anstellwinkel {a}° ist hoch: Abrissgefahr, mehr Wölbung oder kleineren Auftriebsbeiwert wählen."),
+            format!("Angle of attack {a}° is high: risk of stall; choose more camber or a lower lift coefficient.")
+        ));
     }
     Choice { foil, alpha, cp_min, cp_min_x, cavitation_free, worst_peak: worst, notes }
 }

@@ -1,0 +1,5 @@
+{
+  "entry": "analyze",
+  "params": {"section_source": "naca", "naca": "0012", "medium": "fresh_water", "speed": 5, "depth": 1},
+  "expect": {"reply": {"result": {"section": "NACA 0012", "cavitation_free": true}}}
+}

@@ -2,6 +2,25 @@
 //! and rotor blades. Geometry is drawn with ordinary SolidCraft commands (sketch, fit point spline,
 //! line, loft, cylinder), so the result stays editable and rebuilds without the plugin.
 
+/// Language of every text the plugin writes: German by default, English when built with
+/// `--features en`. SolidCraft gives plugins no way to read its UI language, so each language
+/// ships as its own package.
+pub const EN: bool = cfg!(feature = "en");
+
+/// `tr!(german, english)`: the text for the build's language.
+#[macro_export]
+macro_rules! tr {
+    ($de:expr, $en:expr) => {
+        if $crate::EN { $en } else { $de }
+    };
+}
+
+/// A decimal number with `digits` places, with the build language's decimal separator.
+pub fn dec(v: f64, digits: usize) -> String {
+    let s = format!("{:.*}", digits, v + 0.0);
+    if EN { s } else { s.replace('.', ",") }
+}
+
 pub mod design;
 pub mod foil;
 pub mod panel;
@@ -36,17 +55,17 @@ impl P<'_> {
     fn num(&self, k: &str, default: f64) -> Result<f64, Fail> {
         match self.0.get(k) {
             None | Some(Value::Null) => Ok(default),
-            Some(v) => v.as_f64().filter(|x| x.is_finite()).ok_or_else(|| bad(k, "muss eine Zahl sein")),
+            Some(v) => v.as_f64().filter(|x| x.is_finite()).ok_or_else(|| bad(k, tr!("muss eine Zahl sein", "must be a number"))),
         }
     }
     fn pos(&self, k: &str, default: f64) -> Result<f64, Fail> {
         let v = self.num(k, default)?;
-        if v > 0.0 { Ok(v) } else { Err(bad(k, "muss größer als 0 sein")) }
+        if v > 0.0 { Ok(v) } else { Err(bad(k, tr!("muss größer als 0 sein", "must be greater than 0"))) }
     }
     fn int(&self, k: &str, default: i64, lo: i64, hi: i64) -> Result<i64, Fail> {
         let v = self.num(k, default as f64)?;
         if v.fract() != 0.0 || v < lo as f64 || v > hi as f64 {
-            return Err(bad(k, format!("muss eine ganze Zahl von {lo} bis {hi} sein")));
+            return Err(bad(k, tr!(format!("muss eine ganze Zahl von {lo} bis {hi} sein"), format!("must be a whole number from {lo} to {hi}"))));
         }
         Ok(v as i64)
     }
@@ -54,14 +73,14 @@ impl P<'_> {
         match self.0.get(k) {
             None | Some(Value::Null) => Ok(default),
             Some(Value::String(s)) => Ok(s.as_str()),
-            Some(_) => Err(bad(k, "muss Text sein")),
+            Some(_) => Err(bad(k, tr!("muss Text sein", "must be text"))),
         }
     }
     fn flag(&self, k: &str, default: bool) -> Result<bool, Fail> {
         match self.0.get(k) {
             None | Some(Value::Null) => Ok(default),
             Some(Value::Bool(b)) => Ok(*b),
-            Some(_) => Err(bad(k, "muss ja oder nein sein")),
+            Some(_) => Err(bad(k, tr!("muss ja oder nein sein", "must be yes or no"))),
         }
     }
 }
@@ -71,11 +90,11 @@ fn fluid(p: &P) -> Result<(Fluid, f64), Fail> {
     let medium = Medium::parse(p.text("medium", "air")?).map_err(|e| bad("medium", e))?;
     let temp = p.num("temperature", 15.0)?;
     if !(-40.0..=60.0).contains(&temp) || (medium.is_water() && temp < 0.0) {
-        return Err(bad("temperature", "muss zwischen -40 und 60 °C liegen (Wasser: 0 bis 60 °C)"));
+        return Err(bad("temperature", tr!("muss zwischen -40 und 60 °C liegen (Wasser: 0 bis 60 °C)", "must be between -40 and 60 °C (water: 0 to 60 °C)")));
     }
     let level = if medium.is_water() { p.num("depth", 0.5)? } else { p.num("altitude", 0.0)? };
     if level < 0.0 {
-        return Err(bad(if medium.is_water() { "depth" } else { "altitude" }, "darf nicht negativ sein"));
+        return Err(bad(if medium.is_water() { "depth" } else { "altitude" }, tr!("darf nicht negativ sein", "must not be negative")));
     }
     let speed = p.pos("speed", 15.0)?;
     Ok((Fluid::new(medium, temp, level), speed))
@@ -94,20 +113,20 @@ fn source(p: &P, default_cl: f64) -> Result<Source, Fail> {
             let use_ = match p.text("purpose", "lifting")? {
                 "lifting" => Use::Lifting,
                 "symmetric" => Use::Symmetric,
-                other => return Err(bad("purpose", format!("unbekannte Verwendung `{other}`"))),
+                other => return Err(bad("purpose", tr!(format!("unbekannte Verwendung `{other}`"), format!("unknown purpose `{other}`")))),
             };
             let design_cl = if use_ == Use::Symmetric { 0.0 } else { p.num("design_cl", default_cl)? };
             if !(-0.5..=1.6).contains(&design_cl) {
-                return Err(bad("design_cl", "muss zwischen -0,5 und 1,6 liegen"));
+                return Err(bad("design_cl", tr!("muss zwischen -0,5 und 1,6 liegen", "must be between -0.5 and 1.6")));
             }
             let t_min = p.num("t_min", 8.0)? / 100.0;
             let t_max = p.num("t_max", 15.0)? / 100.0;
             if !(0.03..=0.30).contains(&t_min) || !(0.03..=0.30).contains(&t_max) || t_min > t_max {
-                return Err(bad("t_max", "Dickengrenzen müssen 3 bis 30 % sein, Minimum ≤ Maximum"));
+                return Err(bad("t_max", tr!("Dickengrenzen müssen 3 bis 30 % sein, Minimum ≤ Maximum", "thickness limits must be 3 to 30 %, minimum ≤ maximum")));
             }
             Ok(Source::Auto { use_, design_cl, t_min, t_max })
         }
-        other => Err(bad("section_source", format!("unbekannte Auswahl `{other}`"))),
+        other => Err(bad("section_source", tr!(format!("unbekannte Auswahl `{other}`"), format!("unknown choice `{other}`")))),
     }
 }
 
@@ -140,10 +159,13 @@ fn report(sec: &Section, fl: &Fluid, flow_speed: f64, re: f64, sigma: f64) -> Va
     let mach = flow_speed / fl.a;
     let mut notes = sec.choice.notes.clone();
     if fl.medium == Medium::Air && mach > 0.3 {
-        notes.push(format!("Mach {}: ab etwa 0,3 spielt Kompressibilität eine Rolle; gerechnet wird inkompressibel.", format!("{mach:.2}").replace('.', ",")));
+        notes.push(tr!(
+            format!("Mach {}: ab etwa 0,3 spielt Kompressibilität eine Rolle; gerechnet wird inkompressibel.", dec(mach, 2)),
+            format!("Mach {}: from about 0.3 compressibility matters; the analysis is incompressible.", dec(mach, 2))
+        ));
     }
     if re < 1e5 {
-        notes.push("Kleine Reynoldszahl: laminare Ablöseblasen wahrscheinlich; dünne, gewölbte Profile und Turbulatoren helfen.".into());
+        notes.push(tr!("Kleine Reynoldszahl: laminare Ablöseblasen wahrscheinlich; dünne, gewölbte Profile und Turbulatoren helfen.", "Low Reynolds number: laminar separation bubbles are likely; thin, cambered sections and turbulators help.").into());
     }
     json!({
         "section": sec.foil.name(),
@@ -159,7 +181,7 @@ fn report(sec: &Section, fl: &Fluid, flow_speed: f64, re: f64, sigma: f64) -> Va
         "worst_peak_in_range": round(sec.choice.worst_peak, 3),
         "fluid": {"density_kg_m3": round(fl.rho, 2), "kinematic_viscosity_m2_s": fl.nu},
         "notes": notes,
-        "method": "Reibungsfreies Hess-Smith-Panelverfahren; keine Widerstands- oder Abrissberechnung.",
+        "method": tr!("Reibungsfreies Hess-Smith-Panelverfahren; keine Widerstands- oder Abrissberechnung.", "Inviscid Hess-Smith panel method; no drag or stall prediction."),
     })
 }
 
@@ -185,7 +207,7 @@ fn section_sketch(cad: &mut dyn Cad, plane: Value, pts: &[[f64; 2]], name: Optio
         args["name"] = json!(n);
     }
     let r = cad.run("sketch.create", &args)?;
-    let id = sketch_id(&r).ok_or_else(|| Fail::Host(format!("sketch.create: keine Skizzen-ID in der Antwort {}", short(&r))))?;
+    let id = sketch_id(&r).ok_or_else(|| Fail::Host(tr!(format!("sketch.create: keine Skizzen-ID in der Antwort {}", short(&r)), format!("sketch.create: no sketch id in the reply {}", short(&r)))))?;
     let points: Vec<Value> = pts.iter().map(|q| json!([round(q[0], 5), round(q[1], 5)])).collect();
     // Creating commands answer `created: {points, curves, constraints, dimensions}`. Tie the
     // trailing-edge line to the spline's two ends, so the outline is one closed profile. Should
@@ -254,7 +276,7 @@ pub fn entry_profile(cad: &mut dyn Cad, params: &Value) -> Result<Value, Fail> {
         "XY" => plane([0.0, 0.0, offset], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]),
         "XZ" => plane([0.0, offset, 0.0], [1.0, 0.0, 0.0], [0.0, 0.0, 1.0]),
         "YZ" => plane([offset, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]),
-        other => return Err(bad("plane", format!("unbekannte Ebene `{other}`"))),
+        other => return Err(bad("plane", tr!(format!("unbekannte Ebene `{other}`"), format!("unknown plane `{other}`")))),
     };
     let pivot = p.num("pivot", 25.0)? / 100.0;
     let angle = p.num("angle", 0.0)?;
@@ -278,22 +300,22 @@ pub fn entry_wing(cad: &mut dyn Cad, params: &Value) -> Result<Value, Fail> {
     let elliptic = match p.text("planform", "tapered")? {
         "tapered" => false,
         "elliptic" => true,
-        other => return Err(bad("planform", format!("unbekannter Grundriss `{other}`"))),
+        other => return Err(bad("planform", tr!(format!("unbekannter Grundriss `{other}`"), format!("unknown planform `{other}`")))),
     };
     let sweep = p.num("sweep", 0.0)?;
     let washout = p.num("washout", 0.0)?;
     let dihedral = p.num("dihedral", 0.0)?;
     if sweep.abs() >= 60.0 || dihedral.abs() >= 45.0 || washout.abs() > 15.0 {
-        return Err(bad("sweep", "Pfeilung höchstens ±60°, V-Form ±45°, Schränkung ±15°"));
+        return Err(bad("sweep", tr!("Pfeilung höchstens ±60°, V-Form ±45°, Schränkung ±15°", "sweep at most ±60°, dihedral ±45°, washout ±15°")));
     }
     if elliptic && tip > root {
-        return Err(bad("tip_chord", "beim elliptischen Grundriss darf die Randtiefe nicht größer als die Wurzeltiefe sein"));
+        return Err(bad("tip_chord", tr!("beim elliptischen Grundriss darf die Randtiefe nicht größer als die Wurzeltiefe sein", "with an elliptic planform the tip chord must not exceed the root chord")));
     }
     let n = p.int("sections", 5, 2, 12)? as usize;
     let mirror = p.flag("mirror", false)?;
-    let body = p.text("body_name", "Flügel")?.trim().to_string();
+    let body = p.text("body_name", tr!("Flügel", "Wing"))?.trim().to_string();
     if body.is_empty() {
-        return Err(bad("body_name", "darf nicht leer sein"));
+        return Err(bad("body_name", tr!("darf nicht leer sein", "must not be empty")));
     }
 
     let chord_at = |y: f64| -> f64 {
@@ -319,7 +341,7 @@ pub fn entry_wing(cad: &mut dyn Cad, params: &Value) -> Result<Value, Fail> {
             if skip_root && i == 0 {
                 continue;
             }
-            cad.progress(i as f32 / n as f32, "Profilschnitte");
+            cad.progress(i as f32 / n as f32, tr!("Profilschnitte", "Sections"));
             let c = chord_at(y);
             let x_qc = y * sweep.to_radians().tan();
             let z = y * dihedral.to_radians().tan();
@@ -339,7 +361,7 @@ pub fn entry_wing(cad: &mut dyn Cad, params: &Value) -> Result<Value, Fail> {
         sections.extend(left.iter().map(|id| json!({"sketch": id})));
         cad.run(
             "solid.loft",
-            &json!({"sections": sections, "operation": "join", "targets": [body], "name": format!("{body} links")}),
+            &json!({"sections": sections, "operation": "join", "targets": [body], "name": tr!(format!("{body} links"), format!("{body} left"))}),
         )?;
     }
     let area_half: f64 = ys.windows(2).map(|w| 0.5 * (chord_at(w[0]) + chord_at(w[1])) * (w[1] - w[0])).sum();
@@ -353,7 +375,7 @@ pub fn entry_wing(cad: &mut dyn Cad, params: &Value) -> Result<Value, Fail> {
     out["mean_chord_mm"] = json!(round(mean_chord, 1));
     // Section lift at the design lift coefficient over the planform area (no 3D correction).
     out["lift_estimate_n"] = json!(round(q * area / 1e6 * sec.design_cl, 1));
-    out["lift_estimate_note"] = json!("2D-Profilauftrieb × Fläche; ein endlicher Flügel trägt beim gleichen Winkel weniger.");
+    out["lift_estimate_note"] = json!(tr!("2D-Profilauftrieb × Fläche; ein endlicher Flügel trägt beim gleichen Winkel weniger.", "2D section lift × area; a finite wing lifts less at the same angle."));
     Ok(out)
 }
 
@@ -364,34 +386,34 @@ pub fn entry_rotor(cad: &mut dyn Cad, params: &Value) -> Result<Value, Fail> {
     let turbine = match p.text("kind", "turbine")? {
         "turbine" => true,
         "propeller" => false,
-        other => return Err(bad("kind", format!("unbekannte Art `{other}`"))),
+        other => return Err(bad("kind", tr!(format!("unbekannte Art `{other}`"), format!("unknown kind `{other}`")))),
     };
     let blades = p.int("blades", 3, 1, 6)? as u32;
     let radius = p.pos("radius", 500.0)?;
     let hub_r = p.pos("hub_radius", 50.0)?;
     if hub_r >= 0.6 * radius {
-        return Err(bad("hub_radius", "muss kleiner als 60 % des Radius sein"));
+        return Err(bad("hub_radius", tr!("muss kleiner als 60 % des Radius sein", "must be less than 60 % of the radius")));
     }
     let n = p.int("sections", 8, 3, 10)? as usize;
     let with_hub = p.flag("hub", true)?;
     let body = p.text("body_name", if turbine { "Rotor" } else { "Propeller" })?.trim().to_string();
     if body.is_empty() {
-        return Err(bad("body_name", "darf nicht leer sein"));
+        return Err(bad("body_name", tr!("darf nicht leer sein", "must not be empty")));
     }
     // Each section is four host calls; the default host budget is 256 calls per run.
     if blades as usize * (4 * n + 1) + 4 > 256 {
-        return Err(bad("sections", format!("{blades} Blätter × {n} Schnitte sind mehr, als ein Aufruf zeichnen darf; weniger Schnitte wählen")));
+        return Err(bad("sections", tr!(format!("{blades} Blätter × {n} Schnitte sind mehr, als ein Aufruf zeichnen darf; weniger Schnitte wählen"), format!("{blades} blades × {n} sections is more than one run may draw; choose fewer sections"))));
     }
     let design_cl = p.num("design_cl", 0.8)?;
     if !(0.2..=1.4).contains(&design_cl) {
-        return Err(bad("design_cl", "muss für ein Blatt zwischen 0,2 und 1,4 liegen"));
+        return Err(bad("design_cl", tr!("muss für ein Blatt zwischen 0,2 und 1,4 liegen", "must be between 0.2 and 1.4 for a blade")));
     }
     // The blade starts inside the hub so the loft joins it.
     let root_r = if with_hub { hub_r * 0.8 } else { hub_r };
     let (omega, tsr, rpm, max_chord) = if turbine {
         let tsr = p.pos("tsr", 6.0)?;
         if !(1.0..=12.0).contains(&tsr) {
-            return Err(bad("tsr", "muss zwischen 1 und 12 liegen"));
+            return Err(bad("tsr", tr!("muss zwischen 1 und 12 liegen", "must be between 1 and 12")));
         }
         let omega = tsr * speed / (radius / 1000.0);
         (omega, tsr, omega * 60.0 / (2.0 * std::f64::consts::PI), 0.0)
@@ -416,7 +438,7 @@ pub fn entry_rotor(cad: &mut dyn Cad, params: &Value) -> Result<Value, Fail> {
     let re = fl.reynolds(w75, c75 / 1000.0);
     let sigma = fl.sigma(w_tip);
     let src = match source(&p, design_cl)? {
-        Source::Auto { use_: Use::Symmetric, .. } => return Err(bad("purpose", "ein Rotorblatt braucht ein tragendes Profil")),
+        Source::Auto { use_: Use::Symmetric, .. } => return Err(bad("purpose", tr!("ein Rotorblatt braucht ein tragendes Profil", "a rotor blade needs a lifting section"))),
         Source::Auto { t_min, t_max, .. } => Source::Auto { use_: Use::Lifting, design_cl, t_min, t_max },
         s => s,
     };
@@ -430,7 +452,7 @@ pub fn entry_rotor(cad: &mut dyn Cad, params: &Value) -> Result<Value, Fail> {
         cad.run(
             "solid.cylinder",
             &json!({"radius": round(hub_r, 4), "height": round(len, 4), "base": [0, 0, round(-len / 2.0, 4)], "axis": "Z",
-                    "operation": "new", "body_name": body, "name": format!("{body} Nabe")}),
+                    "operation": "new", "body_name": body, "name": tr!(format!("{body} Nabe"), format!("{body} hub"))}),
         )?;
     }
     let mut bodies = Vec::new();
@@ -439,7 +461,7 @@ pub fn entry_rotor(cad: &mut dyn Cad, params: &Value) -> Result<Value, Fail> {
         let (s, c) = th.sin_cos();
         let mut ids = Vec::new();
         for (i, stn) in st.iter().enumerate() {
-            cad.progress((k as f32 + i as f32 / n as f32) / blades as f32, "Blattschnitte");
+            cad.progress((k as f32 + i as f32 / n as f32) / blades as f32, tr!("Blattschnitte", "Blade sections"));
             // Section plane at radius r on the blade axis (+Y turned by th about Z):
             // sketch x = direction of travel reversed (tangential), sketch y = +Z (axial).
             let pl = plane([-stn.r * s, stn.r * c, 0.0], [c, s, 0.0], [0.0, 0.0, 1.0]);
@@ -448,7 +470,7 @@ pub fn entry_rotor(cad: &mut dyn Cad, params: &Value) -> Result<Value, Fail> {
             ids.push(section_sketch(cad, pl, &pts, None)?);
         }
         let sections: Vec<Value> = ids.iter().map(|id| json!({"sketch": id})).collect();
-        let name = format!("{body} Blatt {}", k + 1);
+        let name = tr!(format!("{body} Blatt {}", k + 1), format!("{body} blade {}", k + 1));
         let args = if with_hub {
             json!({"sections": sections, "operation": "join", "targets": [body], "name": name})
         } else {
@@ -459,9 +481,10 @@ pub fn entry_rotor(cad: &mut dyn Cad, params: &Value) -> Result<Value, Fail> {
     }
     let mut out = report(&sec, &fl, w_tip, re, sigma);
     if !turbine && st.iter().any(|s| s.beta <= 0.0) {
-        out["notes"].as_array_mut().unwrap().push(json!(
-            "Steigung außen null oder negativ: Die Fahrt ist für diese Drehzahl sehr klein. Ohne induzierte Geschwindigkeit wird der Standschub-Fall nicht sinnvoll ausgelegt; eine realistische Fahrt eingeben."
-        ));
+        out["notes"].as_array_mut().unwrap().push(json!(tr!(
+            "Steigung außen null oder negativ: Die Fahrt ist für diese Drehzahl sehr klein. Ohne induzierte Geschwindigkeit wird der Standschub-Fall nicht sinnvoll ausgelegt; eine realistische Fahrt eingeben.",
+            "Pitch near the tip is zero or negative: the advance speed is very low for this rpm. Without induced velocity the static-thrust case is not designed sensibly; enter a realistic advance speed."
+        )));
     }
     out["kind"] = json!(if turbine { "turbine" } else { "propeller" });
     out["bodies"] = if with_hub { json!([body]) } else { json!(bodies) };
@@ -476,9 +499,9 @@ pub fn entry_rotor(cad: &mut dyn Cad, params: &Value) -> Result<Value, Fail> {
         let area = std::f64::consts::PI * (radius / 1000.0).powi(2);
         out["power_available_w"] = json!(round(0.5 * fl.rho * area * speed.powi(3), 1));
         out["power_betz_limit_w"] = json!(round(0.5 * fl.rho * area * speed.powi(3) * 16.0 / 27.0, 1));
-        out["rotation"] = json!("gegen den Uhrzeigersinn von +Z gesehen; Anströmung in +Z-Richtung");
+        out["rotation"] = json!(tr!("gegen den Uhrzeigersinn von +Z gesehen; Anströmung in +Z-Richtung", "counter-clockwise seen from +Z; flow in +Z direction"));
     } else {
-        out["rotation"] = json!("gegen den Uhrzeigersinn von +Z gesehen; Schub in +Z-Richtung");
+        out["rotation"] = json!(tr!("gegen den Uhrzeigersinn von +Z gesehen; Schub in +Z-Richtung", "counter-clockwise seen from +Z; thrust in +Z direction"));
         out["geometric_pitch_mm_at_75pct"] = json!(round(2.0 * std::f64::consts::PI * r75 * interp_beta(&st, r75).to_radians().tan(), 1));
     }
     Ok(out)
@@ -534,7 +557,7 @@ pub fn dispatch(cad: &mut dyn Cad, entry: &str, params: &Value) -> Result<Value,
         "wing" => entry_wing(cad, params),
         "rotor" => entry_rotor(cad, params),
         "analyze" => entry_analyze(params),
-        _ => Err(bad("entry", format!("kein Eintrag `{entry}`"))),
+        _ => Err(bad("entry", tr!(format!("kein Eintrag `{entry}`"), format!("no entry `{entry}`")))),
     }
 }
 
@@ -640,6 +663,26 @@ mod tests {
         // Reynolds number for 20 m/s, 0.15 m in air at 15 °C: about 2.05e5.
         let re = out["reynolds"].as_f64().unwrap();
         assert!((re - 2.05e5).abs() < 0.05e5, "{re}");
+    }
+
+    #[test]
+    fn texts_follow_the_build_language() {
+        let mut r = Recorder::default();
+        let out = entry_wing(&mut r, &json!({"section_source": "naca", "naca": "0012", "sections": 2, "mirror": true})).unwrap();
+        let e = entry_wing(&mut Recorder::default(), &json!({"body_name": " "})).unwrap_err();
+        let Fail::Input(_, reason) = e else { panic!() };
+        let left = &r.calls.iter().filter(|(c, _)| c == "solid.loft").last().unwrap().1["name"];
+        if EN {
+            assert_eq!(out["body"], "Wing");
+            assert_eq!(reason, "must not be empty");
+            assert_eq!(left, "Wing left");
+            assert_eq!(dec(0.25, 2), "0.25");
+        } else {
+            assert_eq!(out["body"], "Flügel");
+            assert_eq!(reason, "darf nicht leer sein");
+            assert_eq!(left, "Flügel links");
+            assert_eq!(dec(0.25, 2), "0,25");
+        }
     }
 
     #[test]

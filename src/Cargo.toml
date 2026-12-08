@@ -1,12 +1,16 @@
 [package]
 name = "foil_forge"
-version = "0.1.1"
+version = "1.0.0"
 edition = "2021"
 rust-version = "1.85"
 license = "MIT"
 
 [lib]
 crate-type = ["cdylib", "rlib"]
+
+[features]
+# English texts (menus come from the manifest; this switches reports and messages).
+en = []
 
 [dependencies]
 wit-bindgen = "0.41"

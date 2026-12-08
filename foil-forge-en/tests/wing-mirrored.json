@@ -1,0 +1,6 @@
+{
+  "entry": "wing",
+  "params": {"section_source": "auto", "purpose": "lifting", "design_cl": 0.5, "medium": "air", "speed": 12,
+             "root_chord": 180, "tip_chord": 100, "span": 500, "sections": 4, "mirror": true, "washout": 2},
+  "expect": {"reply": {"result": {"body": "Wing"}}, "model": {"body_count": 1}}
+}

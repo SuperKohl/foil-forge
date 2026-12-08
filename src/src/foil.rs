@@ -1,6 +1,7 @@
 //! Foil section geometry: NACA 4-digit and 5-digit families, from their published equations.
 //! All coordinates are in chord units (x from 0 at the leading edge to 1 at the trailing edge).
 
+use crate::tr;
 use std::f64::consts::PI;
 
 /// A foil section described by its family and parameters.
@@ -45,10 +46,10 @@ impl Foil {
                 let p = d[1] as f64 / 10.0;
                 let t = (d[2] * 10 + d[3]) as f64 / 100.0;
                 if t < 0.01 {
-                    return Err(format!("NACA {digits}: Dicke muss mindestens 01 sein"));
+                    return Err(tr!(format!("NACA {digits}: Dicke muss mindestens 01 sein"), format!("NACA {digits}: thickness must be at least 01")));
                 }
                 if m > 0.0 && p == 0.0 {
-                    return Err(format!("NACA {digits}: ein gewölbtes Profil braucht eine Wölbungsrücklage (zweite Ziffer 1-9)"));
+                    return Err(tr!(format!("NACA {digits}: ein gewölbtes Profil braucht eine Wölbungsrücklage (zweite Ziffer 1-9)"), format!("NACA {digits}: a cambered section needs a camber position (second digit 1-9)")));
                 }
                 Ok(Foil::Naca4 { m, p, t })
             }
@@ -58,17 +59,17 @@ impl Foil {
                 let reflex = d[2];
                 let t = (d[3] * 10 + d[4]) as f64 / 100.0;
                 if reflex != 0 {
-                    return Err(format!("NACA {digits}: S-Schlag-Skelettlinien (dritte Ziffer 1) werden nicht unterstützt"));
+                    return Err(tr!(format!("NACA {digits}: S-Schlag-Skelettlinien (dritte Ziffer 1) werden nicht unterstützt"), format!("NACA {digits}: reflexed mean lines (third digit 1) are not supported")));
                 }
                 if !(1..=5).contains(&q) || l == 0 {
-                    return Err(format!("NACA {digits}: zweite Ziffer muss 1-5 und erste Ziffer mindestens 1 sein"));
+                    return Err(tr!(format!("NACA {digits}: zweite Ziffer muss 1-5 und erste Ziffer mindestens 1 sein"), format!("NACA {digits}: second digit must be 1-5 and first digit at least 1")));
                 }
                 if t < 0.01 {
-                    return Err(format!("NACA {digits}: Dicke muss mindestens 01 sein"));
+                    return Err(tr!(format!("NACA {digits}: Dicke muss mindestens 01 sein"), format!("NACA {digits}: thickness must be at least 01")));
                 }
                 Ok(Foil::Naca5 { cl: 0.15 * l as f64, q, t })
             }
-            _ => Err(format!("`{code}` ist kein 4- oder 5-stelliger NACA-Code")),
+            _ => Err(tr!(format!("`{code}` ist kein 4- oder 5-stelliger NACA-Code"), format!("`{code}` is not a 4- or 5-digit NACA code"))),
         }
     }
 

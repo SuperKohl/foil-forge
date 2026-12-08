@@ -1,3 +1,4 @@
 target/
 *.zip
 foil-forge/foil-forge.wasm
+foil-forge-en/foil-forge.wasm
